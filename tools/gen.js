@@ -25,6 +25,7 @@ const BRAND={
   'オーイズミラボ':'オーイズミ',
   'アイドル':'Daiichi',
   'オッケー.':'オッケー',
+  'サンセイアールアンドディ':'サンセイR&D',
 };
 const years=["2022","2023","2024","2025","2026"];
 const f1=(n)=>n==null?null:n.toFixed(1);
@@ -40,7 +41,9 @@ const out=chars.map(c=>{
     cm: c.cm==null?null:f1(c.cm)+'G', cmn:c.cm };
 });
 for(const k of amap.keys()) if(!used.has(k)) console.error('ALIAS UNUSED',k);
-out.sort((x,y)=>x.d<y.d?1:-1);
+// 導入日の新しい順（"2026.9.7" と "2026.12.21" を文字列で比べると逆転するので数値で比較）
+const dnum=(d)=>{const[y,m,dd]=String(d).split(".").map(Number);return y*10000+m*100+dd;};
+out.sort((x,y)=>dnum(y.d)-dnum(x.d));
 const data={lists:{years:years.map(y=>y+'年')},chars:out};
 fs.writeFileSync('data.src.js','// パチスロサミットONLINE (pachislot-summit.com) のスマスロ機種一覧と フリック7 (flick7.net) の公表値を元に生成\nwindow.SMASLO_DATA='+JSON.stringify(data)+';\n');
 console.log(out.length, out[0], out[100]);

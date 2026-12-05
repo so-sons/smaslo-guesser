@@ -1,7 +1,7 @@
 const fs=require('fs');
 const dec=(s)=>s.replace(/&#8211;/g,'–').replace(/&#038;/g,'&').replace(/&amp;/g,'&').replace(/&#x27;|&#039;/g,"'").replace(/&quot;/g,'"').trim();
 const out=[];
-for(let i=1;i<=11;i++){
+for(let i=1;i<=12;i++){
   const s=fs.readFileSync(`ps${i}.html`,'utf8');
   const re=/<li>\s*<a href="(https:\/\/www\.pachislot-summit\.com\/model\/[^"]+)">([\s\S]*?)<\/a>\s*<\/li>/g;
   let m;
