@@ -45,10 +45,11 @@ try {
   }
   async function listRooms() {
     const since = F.Timestamp.fromMillis(Date.now() - ROOM_FRESH_MS);
-    // 並べ替えは updatedAt だけにする（2項目にすると Firebase 側で複合インデックスが必要になるため）
-    const q = F.query(F.collection(db, "rooms2"), F.where("game", "==", GAME), F.where("updatedAt", ">", since), F.orderBy("updatedAt", "desc"), F.limit(100));
+    // 絞り込みと並べ替えを updatedAt だけにする（game も条件に入れると Firebase 側で複合インデックスが必要になるため、
+    //  game の絞り込みは下の filter で行う。45秒以内に更新されたルームしか読まないので件数はごくわずか）
+    const q = F.query(F.collection(db, "rooms2"), F.where("updatedAt", ">", since), F.orderBy("updatedAt", "desc"), F.limit(100));
     const snap = await F.getDocs(q);
-    return snap.docs.map((d) => d.data());
+    return snap.docs.map((d) => d.data()).filter((r) => r && r.game === GAME);
   }
 
   window.CLOUD = { ensureAuth, putRoom, removeRoom, listRooms };
