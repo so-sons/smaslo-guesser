@@ -151,6 +151,9 @@
             </select>
           </div>
         </div>
+        <div class="field">
+          <label class="check-row"><input type="checkbox" id="room-listed" checked> ルーム一覧に表示する（誰でも参加できます）</label>
+        </div>
         <button class="btn primary" id="btn-create-room" type="button">ルームを作成</button>
       </div>
       <div class="card">
@@ -159,6 +162,12 @@
         <input id="join-code" class="text code-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="off">
         <button class="btn" id="btn-join-room" type="button">参加する</button>
       </div>
+    </div>
+
+    <div class="card room-list-card" id="room-list-card" hidden>
+      <h3>ルームを探す</h3>
+      <p class="muted">今できているルームを見て、コードなしで参加できます。</p>
+      <button class="btn primary" id="btn-room-list" type="button">📋 ルーム一覧を見る</button>
     </div>
 
     <div class="card match-card" id="lobby-match" hidden>
@@ -419,6 +428,21 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="rooms-modal" hidden>
+  <div class="modal rooms-modal" role="dialog" aria-modal="true" aria-labelledby="rooms-title">
+    <div class="rl-head"><h2 id="rooms-title">📋 ルーム一覧</h2><button class="btn small" id="room-refresh" type="button">🔄 更新</button></div>
+    <select id="room-filter" class="text">
+      <option value="all">すべての種類</option>
+      <option value="random">ランダムモード</option>
+      <option value="topic">お題モード</option>
+      <option value="qa">質問モード</option>
+    </select>
+    <ul class="room-list" id="room-list"></ul>
+    <p class="muted rl-status" id="room-list-status"></p>
+    <div class="row"><button class="btn" id="rooms-close" type="button">閉じる</button></div>
+  </div>
+</div>
+
 <div class="pop-area" id="pop-area" aria-live="polite"></div>
 <div class="stamp-area" id="stamp-area" aria-hidden="true"></div>
 
@@ -427,6 +451,7 @@
 <footer class="foot" id="foot"></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<script type="module">import("./cloud.js" + (window.__v || ""));</script>
 <script>["config.js","ngwords.js","app.js","social.js","loader.js"].forEach(function (f) { document.write('<script src="' + f + window.__v + '"><\/script>'); });</script>
 </body>
 </html>

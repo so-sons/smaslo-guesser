@@ -25,6 +25,17 @@ window.GAME_CONFIG = {
   // --- スタンプ（ルームチャットの上に並ぶ。押すと全員の画面に大きく出る） ---
   stamps: ["よろしく！", "www", "？？？", "やりますね！", "天才", "いい質問！", "惜しい！", "ちょっと遠いかも…", "もう一回！", "お疲れさまでした！"],
 
+  // --- Firebase（ルーム一覧）。この値はページに載せて公開してよいもの ---
+  //     偏見マッチングと同じプロジェクトだが、コレクション rooms2 を game で分けているので一覧は混ざらない
+  firebase: {
+    apiKey: "AIzaSyD2CsbA2ic647i-142uJq0JdEDZfjVynGQ",
+    authDomain: "henken-matching.firebaseapp.com",
+    projectId: "henken-matching",
+    storageBucket: "henken-matching.firebasestorage.app",
+    messagingSenderId: "618334405476",
+    appId: "1:618334405476:web:533c526db86cbd1c4eb071",
+  },
+
   // --- ルール ---
   randomMatch: true,         // ロビーに「ランダム対戦」（コード不要の自動マッチ）を出す
   soloMax: 10,               // ひとりで遊ぶの回数制限

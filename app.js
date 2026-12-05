@@ -478,6 +478,7 @@ window.GAME_START = (D) => {
     $("nickname").value = vs.name;
     $("lobby-choice").hidden = false; $("lobby-room").hidden = true;
     $("lobby-match").hidden = !CFG.randomMatch;
+    $("room-list-card").hidden = !CFG.firebase;
     matchReset();
     $("join-code").value = prefillCode || "";
     lobbyStatus(peerAvailable() ? "" : "通信ライブラリを読み込めませんでした。ネットワーク環境を確認するか、公開版のURLから開いてください。");
@@ -515,6 +516,7 @@ window.GAME_START = (D) => {
         answer: -1, hint: -1, guesses: [], turn: 0, turnNo: 1, deadline: null, winner: null, reason: null, events: [],
         setter: 0,   // 出題者（お題・質問モード）。ロビーで交代できる
         chat: [],    // ルームチャット [{p, name, code, text, ts}]
+        listed: !!(CFG.firebase && $("room-listed").checked),   // ルーム一覧に載せるか
         // 質問モード
         qa: [], qLeft: 0, gLeft: 0, phase: "ask",   // qa: [{k:"q",p,q,a} | {k:"g",p,idx,ok}] を時系列で
       };
@@ -814,6 +816,7 @@ window.GAME_START = (D) => {
     const H = vs.host; if (!H) return;
     const pub = publicState();
     H.players.forEach((p) => { if (p.conn && p.connected) hostSend(p.conn, { t: "state", s: pub }); });
+    cloudRoomSync();
     applyState(pub);
   }
 
@@ -945,6 +948,66 @@ window.GAME_START = (D) => {
     });
   }
 
+  // ---- ルーム一覧（Firebase）
+  // ホスト：一覧に載せ、20秒ごとに「まだある」と書き直す。参加者：一覧を見てそのまま参加する
+  let cloudKey = "", cloudBeat = null, cloudListedCode = null;
+  function cloudRoomSync(force) {
+    const H = vs.host;
+    if (!H || !H.listed || !window.CLOUD || !vs.code) return;
+    const data = {
+      code: vs.code, mode: H.mode, cap: MAX_PLAYERS,
+      n: H.players.filter((p) => p.connected).length, status: H.status, host: ng(H.players[0].name).slice(0, 12),
+    };
+    const key = JSON.stringify(data);
+    if (!force && key === cloudKey) return;
+    cloudKey = key; cloudListedCode = vs.code;
+    CLOUD.putRoom(data).catch((e) => console.warn("ルーム一覧に載せられませんでした", e));
+    if (!cloudBeat) cloudBeat = setInterval(() => cloudRoomSync(true), 20000);
+  }
+  function cloudRoomStop() {
+    clearInterval(cloudBeat); cloudBeat = null; cloudKey = "";
+    if (cloudListedCode && window.CLOUD) CLOUD.removeRoom(cloudListedCode);
+    cloudListedCode = null;
+  }
+  window.addEventListener("cloud-ready", () => { cloudRoomSync(true); if (!$("rooms-modal").hidden) loadRoomList(); });
+
+  let roomList = [], roomListTimer = null;
+  function openRoomList() {
+    $("rooms-modal").hidden = false;
+    $("room-list").innerHTML = ""; $("room-list-status").textContent = "読み込み中…";
+    loadRoomList();
+    clearInterval(roomListTimer);
+    roomListTimer = setInterval(() => { if (!$("rooms-modal").hidden && document.visibilityState === "visible") loadRoomList(); }, 15000);
+  }
+  function closeRoomList() { $("rooms-modal").hidden = true; clearInterval(roomListTimer); roomListTimer = null; }
+  async function loadRoomList() {
+    if (!CFG.firebase || $("rooms-modal").hidden) return;
+    if (!window.CLOUD) { $("room-list-status").textContent = "ルーム一覧を読み込んでいます…"; return; }
+    try { roomList = await CLOUD.listRooms(); renderRoomList(); }
+    catch (e) { console.warn(e); $("room-list-status").textContent = "ルーム一覧を読み込めませんでした。"; }
+  }
+  function renderRoomList() {
+    const f = $("room-filter").value;
+    const ul = $("room-list"); ul.innerHTML = "";
+    const rooms = roomList.filter((r) => f === "all" || r.mode === f)
+      .sort((a, b) => (a.status === "lobby" ? 0 : 1) - (b.status === "lobby" ? 0 : 1));
+    rooms.forEach((r) => {
+      const full = r.n >= r.cap, open = r.status === "lobby" && !full;
+      const li = el("li", "rl-item" + (open ? "" : " closed"));
+      const info = el("div", "rl-info");
+      info.appendChild(el("span", "genre-chip", MODE_LABEL[r.mode] || r.mode));
+      info.appendChild(el("span", "rl-meta", `${r.n}/${r.cap}人・ホスト ${ng(r.host)}`));
+      li.appendChild(info);
+      const b = el("button", "btn small" + (open ? " primary" : ""), r.status !== "lobby" ? "対戦中" : full ? "満員" : "参加"); b.type = "button";
+      b.disabled = !open;
+      b.addEventListener("click", () => { closeRoomList(); $("join-code").value = r.code; joinRoom(); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    const open = rooms.filter((r) => r.status === "lobby" && r.n < r.cap).length;
+    $("room-list-status").textContent = rooms.length ? `${rooms.length}件（参加できるルーム ${open}件）` : "今は公開されているルームがありません。自分でルームを作ってみよう！";
+  }
+
   // ---- guest
   function joinRoom() {
     if (!peerAvailable()) { toast("通信ライブラリが読み込めていません"); return; }
@@ -992,7 +1055,7 @@ window.GAME_START = (D) => {
 
   // ---- shared
   function enterRoomView() {
-    $("lobby-choice").hidden = true; $("lobby-room").hidden = false; $("lobby-match").hidden = true;
+    $("lobby-choice").hidden = true; $("lobby-room").hidden = false; $("lobby-match").hidden = true; $("room-list-card").hidden = true;
     $("room-code-display").textContent = vs.code;
     $("btn-start-versus").hidden = !vs.isHost;
     lobbyStatus("");
@@ -1002,6 +1065,7 @@ window.GAME_START = (D) => {
   }
   function leaveVersus() {
     stopTimer();
+    cloudRoomStop();
     if (match.active) matchReset();
     try { vs.conn && vs.conn.close(); } catch {}
     try { vs.peer && vs.peer.destroy(); } catch {}
@@ -1304,6 +1368,14 @@ window.GAME_START = (D) => {
   $("btn-solo").addEventListener("click", startSolo);
   $("btn-versus").addEventListener("click", () => openLobby());
   $("btn-create-room").addEventListener("click", createRoom);
+  $("btn-room-list").addEventListener("click", openRoomList);
+  $("rooms-close").addEventListener("click", closeRoomList);
+  $("rooms-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeRoomList(); });
+  $("room-refresh").addEventListener("click", loadRoomList);
+  $("room-filter").addEventListener("change", renderRoomList);
+  $("room-listed").addEventListener("change", () => { try { localStorage.setItem(CFG.id + ".listed", $("room-listed").checked ? "1" : "0"); } catch {} });
+  // ページを閉じるときは一覧から消す（間に合わなくても45秒で一覧に出なくなる）
+  window.addEventListener("pagehide", () => { if (cloudListedCode && window.CLOUD) CLOUD.removeRoom(cloudListedCode); });
   $("btn-match").addEventListener("click", startMatch);
   $("btn-match-cancel").addEventListener("click", () => { matchReset(); lobbyStatus("ランダム対戦をキャンセルしました。"); });
   $("btn-join-room").addEventListener("click", joinRoom);
@@ -1389,6 +1461,8 @@ window.GAME_START = (D) => {
   // ------------------------------------------------------------------ init
   applyConfigText();
   buildSettingsUI();
+  try { $("room-listed").checked = localStorage.getItem(CFG.id + ".listed") !== "0"; } catch {}
+  if (!CFG.firebase) { $("room-list-card").hidden = true; $("room-listed").closest(".field").hidden = true; }
   // フレンド機能（social.js）。読み込めていなければゲームだけで動く
   if (window.SOCIAL_START) SOCIAL = window.SOCIAL_START({
     el, toast, copyText,
