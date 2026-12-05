@@ -15,12 +15,15 @@ window.GAME_CONFIG = {
   heroTitle: "スマスロの機種を\nスペックのヒントから当てよう",
   itemLabel: "機種",        // 「機種名を入力」「メイン機種のみ」などに使う
   unit: "機種",             // 候補数の単位
-  credit: "非公式ファンゲームです。機種データは",
-  creditLink: { label: "パチスロサミットONLINE", url: "https://www.pachislot-summit.com/model/" },
-  creditTail: "の機種一覧と フリック7 (flick7.net) のメーカー公表値を元にしています。",
+  credit: "非公式ファンゲームです。",
+  creditLink: null,
+  creditTail: "",
 
   // --- 質問モードの質問例（入力欄のプレースホルダー） ---
   qaExample: "メーカーはサミーですか？",
+
+  // --- スタンプ（ルームチャットの上に並ぶ。押すと全員の画面に大きく出る） ---
+  stamps: ["よろしく！", "www", "？？？", "やりますね！", "天才", "いい質問！", "惜しい！", "ちょっと遠いかも…", "もう一回！", "お疲れさまでした！"],
 
   // --- ルール ---
   randomMatch: true,         // ロビーに「ランダム対戦」（コード不要の自動マッチ）を出す

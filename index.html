@@ -20,7 +20,10 @@
     <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#102a5c"/><path d="M36 8 18 36h13l-4 20 19-30H33z" fill="#ffd23f"/></svg>
     <span id="brand-text"></span>
   </button>
-  <div class="topbar-right" id="topbar-status"></div>
+  <div class="topbar-right">
+    <span id="topbar-status"></span>
+    <button class="friends-btn" id="btn-friends" type="button" aria-label="フレンド">👥<span class="friends-label">フレンド</span><span class="friends-online" id="friends-online-dot" hidden></span><span class="friends-badge" id="friends-badge" hidden></span></button>
+  </div>
 </header>
 
 <section id="gate" class="gate" hidden>
@@ -187,6 +190,7 @@
         <div class="field-label">参加者</div>
         <ul class="players" id="lobby-players"></ul>
       </div>
+      <div id="lobby-chat-slot"></div>
       <div class="field" id="room-options" hidden>
         <div class="field-label">対戦の種類・設定</div>
         <p class="muted" id="room-options-summary"></p>
@@ -261,6 +265,7 @@
     </div>
 
     <ul class="players inline" id="game-players" hidden></ul>
+    <div id="game-chat-slot"></div>
 
     <!-- 質問モード -->
     <div class="qa-area" id="qa-area" hidden>
@@ -326,11 +331,102 @@
   </div>
 </div>
 
+
+<!-- ===== ルームチャット・スタンプ（ロビー／ゲーム画面に移動して使う） ===== -->
+<div class="room-chat" id="room-chat" hidden>
+  <div class="field-label">💬 ルームチャット</div>
+  <div class="stamp-bar" id="stamp-bar" aria-label="スタンプ"></div>
+  <ol class="chat-list" id="chat-list"></ol>
+  <p class="chat-empty muted" id="chat-empty">まだメッセージはありません</p>
+  <p class="chat-warn" id="chat-warn" hidden>⚠️ 知らない人とのチャットです。個人情報は書かないでください</p>
+  <div class="guess-input-wrap">
+    <input id="chat-input" class="text" maxlength="100" placeholder="メッセージ（ルームの全員に見えます）" autocomplete="off">
+    <button class="btn" id="chat-send" type="button">送信</button>
+  </div>
+</div>
+
+<!-- ===== フレンド ===== -->
+<div class="modal-backdrop" id="friends-modal" hidden>
+  <div class="modal friends-modal" role="dialog" aria-modal="true" aria-labelledby="friends-title">
+    <div class="fm-head">
+      <h2 id="friends-title">フレンド</h2>
+      <button class="btn small" id="friends-close" type="button">閉じる</button>
+    </div>
+
+    <div id="friends-main">
+      <div class="my-card">
+        <div class="my-row">
+          <div>
+            <div class="muted small-label">あなたのフレンドコード</div>
+            <div class="my-code" id="social-code">……</div>
+          </div>
+          <button class="btn small" id="btn-copy-my-code" type="button">コピー</button>
+        </div>
+        <label class="my-row"><span class="muted small-label">名前</span><input id="social-name" class="text" maxlength="12" placeholder="例：こうじ" autocomplete="off"></label>
+        <div class="social-status" id="social-status"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">フレンドを追加</div>
+        <div class="guess-input-wrap">
+          <input id="add-code" class="text" maxlength="11" placeholder="相手のフレンドコード（例：ABCDE-23456）" autocomplete="off" autocapitalize="characters">
+          <button class="btn primary" id="btn-add-friend" type="button">申請</button>
+        </div>
+        <p class="muted fm-note">相手もサイトを開いているときに申請できます。ルームの参加者一覧からも申請できます。</p>
+        <p class="muted fm-note" id="outgoing-note" hidden></p>
+      </div>
+
+      <div class="field" id="req-section" hidden>
+        <div class="field-label">届いた申請</div>
+        <ul class="f-list" id="req-list"></ul>
+      </div>
+
+      <div class="field">
+        <div class="field-label">フレンド <span class="muted" id="friend-count"></span></div>
+        <ul class="f-list" id="friend-list"></ul>
+        <p class="muted fm-note" id="friend-empty">まだフレンドがいません。</p>
+      </div>
+
+      <details class="fm-details">
+        <summary>設定・ブロック</summary>
+        <label class="check-row"><input type="checkbox" id="set-accept-requests"> フレンド申請を受け付ける</label>
+        <label class="check-row"><input type="checkbox" id="set-accept-chat"> フレンドからのチャット・招待を受け取る</label>
+        <div id="block-section" hidden>
+          <div class="field-label">ブロック中</div>
+          <ul class="f-list" id="block-list"></ul>
+        </div>
+        <p class="muted fm-note">ブロックした相手からは、申請・チャット・招待が届かず、同じルームにも入れません。フレンド一覧と会話はこの端末にだけ保存されます。</p>
+      </details>
+    </div>
+
+    <div id="dm-view" hidden>
+      <div class="dm-head">
+        <button class="btn small" id="dm-back" type="button">← 戻る</button>
+        <div class="dm-who"><b id="dm-name"></b><span class="dm-state" id="dm-state"></span></div>
+      </div>
+      <ol class="dm-list" id="dm-list"></ol>
+      <p class="muted fm-note" id="dm-empty">メッセージはまだありません。相手もサイトを開いているときだけ届きます。</p>
+      <div class="guess-input-wrap">
+        <input id="dm-input" class="text" maxlength="300" placeholder="メッセージ" autocomplete="off">
+        <button class="btn primary" id="dm-send" type="button">送信</button>
+      </div>
+      <div class="dm-tools">
+        <button class="btn small primary" id="dm-invite" type="button" hidden>今のルームに招待</button>
+        <button class="btn small" id="dm-remove" type="button">フレンド解除</button>
+        <button class="btn small danger" id="dm-block" type="button">ブロック</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="pop-area" id="pop-area" aria-live="polite"></div>
+<div class="stamp-area" id="stamp-area" aria-hidden="true"></div>
+
 <div class="toast" id="toast" hidden></div>
 
 <footer class="foot" id="foot"></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
-<script>["config.js","app.js","loader.js"].forEach(function (f) { document.write('<script src="' + f + window.__v + '"><\/script>'); });</script>
+<script>["config.js","ngwords.js","app.js","social.js","loader.js"].forEach(function (f) { document.write('<script src="' + f + window.__v + '"><\/script>'); });</script>
 </body>
 </html>

@@ -16,6 +16,9 @@ window.GAME_START = (D) => {
   const MAX_PLAYERS = CFG.maxPlayers || 4;
   const SOLO_MAX = CFG.soloMax || 10;
   const ITEM = CFG.itemLabel || "キャラ";
+  const ng = window.ngFilter || ((t) => t);
+  // social.js（フレンド機能）が読み込めなかったときでもゲームは動くようにする
+  let SOCIAL = { myCode: () => "", isFriend: () => false, isBlocked: () => false, request: () => {}, block: () => {}, hasPendingRequestTo: () => false, refresh: () => {} };
   const UNIT = CFG.unit || "人";
 
   // ---------------------------------------------------------------- utils
@@ -458,7 +461,7 @@ window.GAME_START = (D) => {
   function stopTimer() { if (timerHandle) { clearInterval(timerHandle); timerHandle = null; } }
 
   // ---------------------------------------------------------------- versus
-  const vs = { peer: null, isHost: false, code: null, conn: null, host: null, pub: null, me: -1, deadlineLocal: null, name: "", myTopic: -1 };
+  const vs = { peer: null, isHost: false, code: null, conn: null, host: null, pub: null, me: -1, deadlineLocal: null, name: "", myTopic: -1, stampAt: 0 };
   const NICK_KEY = CFG.id + ".nick";
   try { vs.name = localStorage.getItem(NICK_KEY) || ""; } catch {}
 
@@ -504,13 +507,14 @@ window.GAME_START = (D) => {
       vs.host = {
         autoStart: !!ov.autoStart,   // ランダム対戦：2人そろったら自動で開始
         autoRotate: !!ov.autoRotate, // ランダム対戦（お題・質問）：試合ごとに出題者を交互に
-        players: [{ name, conn: null, connected: true, out: false }],
+        players: [{ name, conn: null, connected: true, out: false, code: SOCIAL.myCode(), chatTs: [] }],
         status: "lobby",
         mode,
         settings: { difficulty: settings.difficulty, filter: settings.filter.slice() },
         opts: { turnSec: +$("turn-seconds").value, maxTurns: mode === "qa" ? 0 : +$("max-turns").value, qMax: +$("qa-questions").value, gMax: +$("qa-guesses").value },
         answer: -1, hint: -1, guesses: [], turn: 0, turnNo: 1, deadline: null, winner: null, reason: null, events: [],
         setter: 0,   // 出題者（お題・質問モード）。ロビーで交代できる
+        chat: [],    // ルームチャット [{p, name, code, text, ts}]
         // 質問モード
         qa: [], qLeft: 0, gLeft: 0, phase: "ask",   // qa: [{k:"q",p,q,a} | {k:"g",p,idx,ok}] を時系列で
       };
@@ -548,8 +552,10 @@ window.GAME_START = (D) => {
       if (pIdx >= 0) return;
       if (H.status !== "lobby") { hostSend(conn, { t: "error", msg: "対戦中のため参加できません。次のゲームまでお待ちください。" }); return; }
       if (H.players.filter((p) => p.connected).length >= MAX_PLAYERS) { hostSend(conn, { t: "error", msg: "満員です（最大" + MAX_PLAYERS + "人）" }); return; }
-      const name = String(msg.name || "プレイヤー").slice(0, 12);
-      H.players.push({ name, conn, connected: true, out: false });
+      const name = ng(String(msg.name || "プレイヤー").slice(0, 12));
+      const code = /^[A-Z2-9]{10}$/.test(String(msg.code || "")) ? msg.code : "";
+      if (code && SOCIAL.isBlocked(code)) { hostSend(conn, { t: "error", msg: "このルームには参加できません" }); return; }
+      H.players.push({ name, conn, connected: true, out: false, code, chatTs: [] });
       hostSend(conn, { t: "welcome", you: H.players.length - 1 });
       hostEvent(`${name} が参加しました`);
       if (H.autoStart && H.players.filter((p) => p.connected).length >= 2) {
@@ -563,6 +569,8 @@ window.GAME_START = (D) => {
     if (pIdx < 0) return;
     if (msg.t === "guess") hostGuess(pIdx, msg.idx | 0);
     else if (msg.t === "ask") hostAsk(pIdx, msg.q);
+    else if (msg.t === "chat") hostChat(pIdx, msg.text);
+    else if (msg.t === "stamp") hostStamp(pIdx, msg.k);
     else if (msg.t === "topic") { if (pIdx === H.setter) hostSetTopic(msg.idx | 0); }
     else if (msg.t === "answer") { if (pIdx === H.setter) hostAnswer(msg.k); }
     else if (msg.t === "surrender") hostSurrender(pIdx);
@@ -586,6 +594,28 @@ window.GAME_START = (D) => {
       if (H.status === "playing" && H.turn === H.players.indexOf(p)) advanceTurn(false);
     }
     hostBroadcast();
+  }
+  // ルームチャット（ホストが中継して全員へ配る）
+  function hostChat(pIdx, text) {
+    const H = vs.host; const p = H && H.players[pIdx]; if (!p) return;
+    text = ng(String(text || "").replace(/\s+/g, " ").trim().slice(0, 100));
+    if (!text) return;
+    const now = Date.now(); p.chatTs = (p.chatTs || []).filter((t) => now - t < 5000);
+    if (p.chatTs.length >= 5) {   // 連投の制限（5秒に5件まで）
+      const msg = "送信が早すぎます。少し待ってください";
+      if (p.conn) hostSend(p.conn, { t: "error", msg }); else toast(msg);
+      return;
+    }
+    p.chatTs.push(now);
+    H.chat.push({ p: pIdx, name: p.name, code: p.code || "", text, ts: now });
+    while (H.chat.length > 40) H.chat.shift();
+    hostBroadcast();
+  }
+  // ブロックした相手をルームから出す（ホストのみ）
+  function hostKick(i) {
+    const H = vs.host; const p = H && H.players[i]; if (!p || !p.conn || i === 0) return;
+    hostSend(p.conn, { t: "error", msg: "ルームから退出しました" });
+    setTimeout(() => { try { p.conn.close(); } catch {} hostOnLeave(p.conn); }, 300);
   }
   function hostEvent(text) { const H = vs.host; H.events.push(text); if (H.events.length > 20) H.events.shift(); }
   // 出題者がいるモード（お題モード・質問モード）。出題者は H.setter（初期はホスト。ロビーで交代できる）
@@ -768,7 +798,7 @@ window.GAME_START = (D) => {
     const H = vs.host;
     return {
       status: H.status, mode: H.mode, topicChosen: H.answer >= 0, setter: H.setter,
-      players: H.players.map((p) => ({ name: p.name, connected: p.connected, out: p.out })),
+      players: H.players.map((p) => ({ name: p.name, connected: p.connected, out: p.out, code: p.code || "" })),
       settings: H.settings, opts: H.opts,
       guesses: H.guesses.map((g) => ({ p: g.p, idx: g.idx, r: compare(g.idx, H.answer) })),
       turn: H.turn, turnNo: H.turnNo, now: Date.now(), deadline: H.deadline,
@@ -776,6 +806,7 @@ window.GAME_START = (D) => {
       answer: H.status === "finished" ? H.answer : -1,
       hint: H.hint, hintR: H.hint >= 0 ? compare(H.hint, H.answer) : null,
       // 質問モード
+      chat: H.chat,
       qa: H.qa, qLeft: H.qLeft, gLeft: H.gLeft, phase: H.phase,
     };
   }
@@ -932,7 +963,7 @@ window.GAME_START = (D) => {
         clearTimeout(timeout); joined = true;
         vs.peer = peer; vs.conn = conn; vs.isHost = false; vs.code = code;
         $("btn-join-room").disabled = false;
-        conn.send({ t: "join", name });
+        conn.send({ t: "join", name, code: SOCIAL.myCode() });
         conn.on("data", guestOnMessage);
         conn.on("close", () => onHostLost());
         conn.on("error", () => onHostLost());
@@ -949,6 +980,7 @@ window.GAME_START = (D) => {
     if (!msg || typeof msg !== "object") return;
     if (msg.t === "welcome") vs.me = msg.you | 0;
     else if (msg.t === "state") applyState(msg.s);
+    else if (msg.t === "stamp") showStamp(msg);
     else if (msg.t === "error") { toast(msg.msg || "エラー"); lobbyStatus(msg.msg || ""); }
   }
   function onHostLost() {
@@ -974,19 +1006,112 @@ window.GAME_START = (D) => {
     try { vs.conn && vs.conn.close(); } catch {}
     try { vs.peer && vs.peer.destroy(); } catch {}
     vs.peer = null; vs.conn = null; vs.host = null; vs.pub = null; vs.isHost = false; vs.code = null; vs.me = -1;
+    $("room-chat").hidden = true; $("chat-list").innerHTML = ""; chatKey = ""; chatSeenTs = null;
+    $("pop-area").innerHTML = ""; $("stamp-area").innerHTML = "";
     $("topbar-status").textContent = "";
   }
-  function renderPlayers(ul, pub) {
+  function renderPlayers(ul, pub, withSocial) {
     ul.innerHTML = "";
     pub.players.forEach((p, i) => {
       const li = el("li", (i === vs.me ? "me " : "") + (pub.status === "playing" && pub.turn === i ? "turn " : "") + (!p.connected || p.out ? "offline" : ""));
       const dot = el("span", "pdot"); dot.style.setProperty("--c", PLAYER_COLORS[i % PLAYER_COLORS.length]); li.appendChild(dot);
-      li.appendChild(el("span", null, p.name + (i === 0 ? "（ホスト）" : "")));
+      li.appendChild(el("span", null, ng(p.name) + (i === 0 ? "（ホスト）" : "")));
       const setter = hasSetter(pub.mode) && i === pub.setter;
       const tag = !p.connected ? "切断" : p.out ? "降参" : setter ? (i === vs.me ? "出題者（あなた）" : "出題者") : i === vs.me ? "あなた" : "";
       if (tag) li.appendChild(el("span", "ptag", tag));
+      if (withSocial) { const a = socialActions(p); if (a) li.appendChild(a); }
       ul.appendChild(li);
     });
+  }
+  // 同じルームの人へのフレンド申請・ブロックのボタン（ロビーのみ）
+  function socialActions(p) {
+    if (!p.code || p.code === SOCIAL.myCode() || !p.connected) return null;
+    const box = el("span", "p-act");
+    if (SOCIAL.isFriend(p.code)) box.appendChild(el("span", "p-friend", "フレンド"));
+    else if (SOCIAL.hasPendingRequestTo(p.code)) box.appendChild(el("span", "p-friend", "申請中"));
+    else { const b = el("button", "btn small", "＋フレンド"); b.type = "button"; b.addEventListener("click", () => SOCIAL.request(p.code, p.name)); box.appendChild(b); }
+    const bl = el("button", "btn small danger", "ブロック"); bl.type = "button";
+    bl.addEventListener("click", () => armConfirm(bl, "本当に？", () => SOCIAL.block(p.code, p.name)));
+    box.appendChild(bl);
+    return box;
+  }
+
+  // ---------------------------------------------------------------- チャット
+  // ロビーとゲーム画面の置き場所へ移して表示する。ブロック中の相手の発言は出さない
+  let chatKey = "";
+  let chatSeenTs = null;   // ポップを出した最後の発言の時刻（入った直後の過去ログは出さない）
+  function renderChat(pub) {
+    const box = $("room-chat");
+    const slot = $(pub.status === "lobby" ? "lobby-chat-slot" : "game-chat-slot");
+    if (box.parentNode !== slot) slot.appendChild(box);
+    box.hidden = false;
+    $("chat-warn").hidden = !pub.fromRandom;
+    const chat = pub.chat || [];
+    const key = chat.length + ":" + (chat.length ? chat[chat.length - 1].ts : 0) + ":" + chat.map((m) => (SOCIAL.isBlocked(m.code) ? "b" : "")).join("");
+    if (key === chatKey) return;
+    chatKey = key;
+    const ol = $("chat-list"); const atBottom = ol.scrollTop + ol.clientHeight >= ol.scrollHeight - 20;
+    ol.innerHTML = "";
+    chat.filter((m) => !SOCIAL.isBlocked(m.code)).forEach((m) => {
+      const li = el("li");
+      const nm = el("span", "cn", ng(m.name)); nm.style.setProperty("--c", PLAYER_COLORS[m.p % PLAYER_COLORS.length]);
+      li.append(nm, document.createTextNode(ng(m.text)));
+      ol.appendChild(li);
+    });
+    $("chat-empty").hidden = ol.children.length > 0;
+    if (atBottom || !ol.dataset.init) { ol.scrollTop = ol.scrollHeight; ol.dataset.init = "1"; }
+    const lastTs = chat.length ? chat[chat.length - 1].ts : 0;
+    if (chatSeenTs != null) chat.filter((m) => m.ts > chatSeenTs && m.p !== vs.me && !SOCIAL.isBlocked(m.code)).forEach(popChat);
+    chatSeenTs = Math.max(chatSeenTs || 0, lastTs);
+  }
+  function popChat(m) {
+    const area = $("pop-area");
+    const card = el("div", "pop-chat");
+    const nm = el("b", null, ng(m.name)); nm.style.setProperty("--c", PLAYER_COLORS[m.p % PLAYER_COLORS.length]);
+    card.append("💬 ", nm, el("span", null, ng(m.text)));
+    card.addEventListener("click", () => { card.remove(); $("room-chat").scrollIntoView({ behavior: "smooth", block: "center" }); $("chat-input").focus(); });
+    area.appendChild(card);
+    while (area.children.length > 3) area.firstChild.remove();
+    setTimeout(() => { card.classList.add("out"); setTimeout(() => card.remove(), 400); }, 4000);
+  }
+  function sendChat() {
+    const input = $("chat-input");
+    const text = input.value.replace(/\s+/g, " ").trim().slice(0, 100);
+    if (!text || !vs.pub) return;
+    input.value = "";
+    sendToHost({ t: "chat", text }, () => hostChat(vs.me, text));
+  }
+  const sendToHost = (msg, hostFn) => { if (vs.isHost) hostFn(); else if (vs.conn) vs.conn.send(msg); };
+
+  // ---------------------------------------------------------------- スタンプ
+  // チャットとは別。ログには残さず、その場で大きく表示する
+  const STAMPS = CFG.stamps || ["www", "ナイス！", "？？？", "わかった！"];
+  function hostStamp(pIdx, k) {
+    const H = vs.host; const p = H && H.players[pIdx]; if (!p) return;
+    k = k | 0; if (!(k >= 0 && k < STAMPS.length)) return;
+    const now = Date.now(); if (now - (p.stampAt || 0) < 1200) return;   // 連打の制限
+    p.stampAt = now;
+    const msg = { t: "stamp", p: pIdx, name: p.name, code: p.code || "", k };
+    H.players.forEach((x) => { if (x.conn && x.connected) hostSend(x.conn, msg); });
+    showStamp(msg);
+  }
+  function showStamp(m) {
+    if (SOCIAL.isBlocked(m.code) || !STAMPS[m.k]) return;
+    const area = $("stamp-area");
+    const st = el("div", "stamp-pop");
+    st.style.setProperty("--c", PLAYER_COLORS[m.p % PLAYER_COLORS.length]);
+    st.style.left = (STAMPS[m.k].length > 6 ? 50 : 25 + Math.random() * 50) + "%";   // 長いスタンプは真ん中に
+    st.appendChild(el("div", "stamp-text", STAMPS[m.k]));
+    st.appendChild(el("div", "stamp-by", m.p === vs.me ? "あなた" : ng(m.name)));
+    area.appendChild(st);
+    while (area.children.length > 6) area.firstChild.remove();
+    setTimeout(() => st.remove(), 2200);
+  }
+  function sendStamp(k) {
+    if (!vs.pub) return;
+    const now = Date.now(); if (now - (vs.stampAt || 0) < 1200) return;
+    vs.stampAt = now;
+    sendToHost({ t: "stamp", k }, () => hostStamp(vs.me, k));
   }
 
   // ロビーの「出題者」選択（ホストのみ操作可。お題・質問モード）
@@ -1027,6 +1152,8 @@ window.GAME_START = (D) => {
       if (!pub.topicChosen) vs.myTopic = -1;
       renderTopicUI();
       renderSetterUI(pub);
+      renderChat(pub);
+      renderPlayers($("lobby-players"), pub, true);
       renderRoomOptions(pub);
       const meSet = topic && vs.me === pub.setter;
       $("lobby-hint").textContent = vs.isHost
@@ -1057,6 +1184,7 @@ window.GAME_START = (D) => {
       setRemaining(pub.opts.maxTurns ? Math.max(0, pub.opts.maxTurns - pub.turnNo + 1) : null);
     }
     renderPlayers($("game-players"), pub);
+    renderChat(pub);
 
     for (let i = renderedGuessCount; i < pub.guesses.length; i++) {
       const g = pub.guesses[i];
@@ -1210,6 +1338,13 @@ window.GAME_START = (D) => {
     else if (e.key === "Enter") { e.preventDefault(); submitGuess(); }
     else if (e.key === "Escape") hideSuggest();
   });
+  $("chat-send").addEventListener("click", sendChat);
+  $("chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendChat(); } });
+  STAMPS.forEach((t, k) => {
+    const b = el("button", "stamp-btn", t); b.type = "button";
+    b.addEventListener("click", () => sendStamp(k));
+    $("stamp-bar").appendChild(b);
+  });
   $("btn-copy-result").addEventListener("click", doCopyResult);
   $("btn-copy-result-2").addEventListener("click", doCopyResult);
   $("btn-again-2").addEventListener("click", doAgain);
@@ -1254,6 +1389,22 @@ window.GAME_START = (D) => {
   // ------------------------------------------------------------------ init
   applyConfigText();
   buildSettingsUI();
+  // フレンド機能（social.js）。読み込めていなければゲームだけで動く
+  if (window.SOCIAL_START) SOCIAL = window.SOCIAL_START({
+    el, toast, copyText,
+    getName: () => vs.name || "プレイヤー",
+    setName: (n) => { n = String(n || "").trim().slice(0, 12) || "プレイヤー"; vs.name = n; try { localStorage.setItem(NICK_KEY, n); } catch {} $("nickname").value = n; return n; },
+    // 招待できるのはロビーにいるときだけ（対戦中は参加できないため）
+    roomCode: () => (vs.code && vs.pub && vs.pub.status === "lobby" ? vs.code : ""),
+    joinByCode: (code) => { leaveVersus(); openLobby(code); joinRoom(); },
+    onBlock: (code) => {
+      if (vs.isHost && vs.host) { const i = vs.host.players.findIndex((p, k) => k > 0 && p.code === code && p.connected); if (i > 0) hostKick(i); }
+      else if (vs.pub && vs.pub.players[0] && vs.pub.players[0].code === code) { leaveVersus(); openLobby(); lobbyStatus("ブロックした相手のルームから退出しました。"); return; }
+      if (vs.pub) { chatKey = ""; renderChat(vs.pub); }
+    },
+    // フレンド状態が変わったら参加者一覧のボタンを更新
+    onChange: () => { if (vs.pub && vs.pub.status === "lobby") renderPlayers($("lobby-players"), vs.pub, true); },
+  });
   const roomParam = new URLSearchParams(location.search).get("room");
   if (roomParam && /^\d{6}$/.test(roomParam)) openLobby(roomParam);
 };
