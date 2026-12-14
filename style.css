@@ -41,7 +41,7 @@ body {
   color: var(--text);
   font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.55;
   min-height: 100dvh;
   display: flex;
@@ -49,7 +49,7 @@ body {
 }
 a { color: var(--navy-2); }
 [hidden] { display: none !important; }
-b, strong { font-weight: 800; }
+b, strong { font-weight: 700; }
 
 /* ---------- トップバー ---------- */
 .topbar {
@@ -97,7 +97,7 @@ b, strong { font-weight: 800; }
 .mode-card.accent .mode-desc { color: #dbe4ff; }
 .mode-icon { font-size: 28px; }
 .mode-title { font-weight: 900; font-size: 18px; }
-.mode-desc { color: var(--muted); font-size: 13px; line-height: 1.65; }
+.mode-desc { color: var(--muted); font-size: 14px; line-height: 1.65; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; }
 .panel > summary { cursor: pointer; padding: 13px 16px; font-weight: 800; list-style: none; display: flex; align-items: center; justify-content: space-between; }
@@ -116,7 +116,7 @@ b, strong { font-weight: 800; }
   display: flex; flex-direction: column; padding: 10px 12px; border-radius: var(--radius-s); border: 1px solid var(--line);
   background: var(--bg-2); cursor: pointer; font-weight: 800;
 }
-.seg small { font-weight: 700; color: var(--muted); font-size: 12px; }
+.seg small { font-weight: 700; color: var(--muted); font-size: 13px; }
 .seg input:checked + span { border-color: var(--navy-2); background: #e8efff; color: var(--navy); }
 .seg input:focus-visible + span { outline: 2px solid var(--navy-2); }
 
@@ -128,7 +128,7 @@ b, strong { font-weight: 800; }
 .rules-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rules-table th { text-align: left; white-space: nowrap; padding: 6px 10px 6px 0; color: var(--muted); vertical-align: top; font-weight: 800; }
 .rules-table td { padding: 6px 0; border-bottom: 1px solid var(--line); }
-.note { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.note { color: var(--muted); font-size: 14px; line-height: 1.7; }
 .chip { display: inline-block; padding: 0 4px; border-radius: 4px; font-size: 12px; }
 
 /* ---------- 入力・ボタン ---------- */
@@ -160,7 +160,7 @@ select.text { appearance: auto; }
 /* ---------- ロビー ---------- */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-s); }
 .card h3 { margin: 0 0 4px; font-size: 16px; font-weight: 900; }
-.muted { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.muted { color: var(--muted); font-size: 14px; line-height: 1.7; }
 .lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
 @media (max-width: 560px) { .lobby-grid { grid-template-columns: 1fr; } }
 .lobby-grid .btn { width: 100%; margin-top: 6px; }
