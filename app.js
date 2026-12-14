@@ -497,6 +497,74 @@ window.GAME_START = (D) => {
     });
   }
 
+  // ---------------------------------------------------------------- チュートリアル
+  //  config.js に tutorial（[{ t:見出し, b:[本文...], tiles:[{l,v,s,a}] }, ...]）があるときだけ出る。
+  //  初回だけ自動で開き、以降はホームの「遊び方をみる」から。
+  const TUT = Array.isArray(CFG.tutorial) ? CFG.tutorial : [];
+  const TUT_KEY = CFG.id + ".tutorial";
+  let tut = null;
+  function buildTutorial() {
+    if (tut || !TUT.length) return tut;
+    const back = el("div", "modal-backdrop"); back.hidden = true;
+    const box = el("div", "modal tut-modal");
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+    const step = el("div", "tut-step");
+    const dots = el("div", "tut-dots");
+    const row = el("div", "tut-row");
+    const skip = el("button", "btn small tut-skip", "とばす"); skip.type = "button";
+    const prev = el("button", "btn", "戻る"); prev.type = "button";
+    const next = el("button", "btn primary", "次へ"); next.type = "button";
+    row.append(skip, prev, next);
+    box.append(step, dots, row);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    tut = { back, step, dots, prev, next, skip, i: 0 };
+    skip.addEventListener("click", closeTutorial);
+    prev.addEventListener("click", () => { tut.i = Math.max(0, tut.i - 1); renderTutorial(); });
+    next.addEventListener("click", () => { if (tut.i >= TUT.length - 1) closeTutorial(); else { tut.i++; renderTutorial(); } });
+    back.addEventListener("click", (e) => { if (e.target === back) closeTutorial(); });
+    return tut;
+  }
+  function renderTutorial() {
+    const s = TUT[tut.i] || {};
+    tut.step.innerHTML = "";
+    tut.step.appendChild(el("h2", "tut-title", s.t || ""));
+    if (Array.isArray(s.tiles) && s.tiles.length) {
+      const g = el("div", "tiles tut-tiles");
+      g.style.gridTemplateColumns = "repeat(" + s.tiles.length + ", 1fr)";
+      s.tiles.forEach((t) => g.appendChild(tile(t.l, t.s || "", t.v, t.a, false)));
+      tut.step.appendChild(g);
+    }
+    (s.b || []).forEach((p) => tut.step.appendChild(el("p", "tut-p", p)));
+    tut.dots.innerHTML = "";
+    TUT.forEach((_, i) => tut.dots.appendChild(el("span", "tut-dot" + (i === tut.i ? " on" : ""))));
+    tut.prev.hidden = tut.i === 0;
+    tut.skip.hidden = tut.i >= TUT.length - 1;
+    tut.next.textContent = tut.i >= TUT.length - 1 ? "はじめる" : "次へ";
+  }
+  function openTutorial() {
+    if (!buildTutorial()) return;
+    tut.i = 0; renderTutorial(); tut.back.hidden = false;
+    tut.next.focus();
+  }
+  function closeTutorial() {
+    if (!tut || tut.back.hidden) return;
+    tut.back.hidden = true;
+    try { localStorage.setItem(TUT_KEY, "1"); } catch {}
+  }
+  function setupTutorial() {
+    if (!TUT.length) return;
+    const sr = document.querySelector(".share-row");
+    if (sr) {
+      const b = el("button", "btn small", "📖 遊び方をみる"); b.type = "button";
+      b.addEventListener("click", openTutorial);
+      sr.insertBefore(b, sr.firstChild);
+    }
+    let seen = false; try { seen = localStorage.getItem(TUT_KEY) === "1"; } catch {}
+    // 招待リンクから来た人はすぐ対戦に入るので出さない
+    if (!seen && !new URLSearchParams(location.search).get("room")) openTutorial();
+  }
+
   function peerAvailable() { return typeof window.Peer === "function"; }
   function lobbyStatus(msg) { $("lobby-status").textContent = msg || ""; }
 
@@ -1485,6 +1553,8 @@ window.GAME_START = (D) => {
   $("result-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) hideResult(); });
   window.addEventListener("beforeunload", () => { try { vs.peer && vs.peer.destroy(); } catch {} });
 
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTutorial(); });
+
   // ------------------------------------------------------------------ init
   applyModeChoices();
   applyConfigText();
@@ -1507,6 +1577,7 @@ window.GAME_START = (D) => {
     // フレンド状態が変わったら参加者一覧のボタンを更新
     onChange: () => { if (vs.pub && vs.pub.status === "lobby") renderPlayers($("lobby-players"), vs.pub, true); },
   });
+  setupTutorial();
   const roomParam = new URLSearchParams(location.search).get("room");
   if (roomParam && /^\d{6}$/.test(roomParam)) openLobby(roomParam);
 };
