@@ -19,6 +19,9 @@ window.GAME_CONFIG = {
   creditLink: null,
   creditTail: "",
 
+  // --- 投げ銭リンク（フッター）。不要なら null ---
+  support: { label: "☕ OFUSEで開発者を応援する", url: "https://ofuse.me/ea96441a", note: "サイトの維持・データ更新の励みになります" },
+
   // --- 質問モードの質問例（入力欄のプレースホルダー） ---
   qaExample: "メーカーはサミーですか？",
 
