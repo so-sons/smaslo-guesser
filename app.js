@@ -96,7 +96,13 @@ window.GAME_START = (D) => {
     const notes = $("rules-notes"); notes.innerHTML = "";
     (CFG.notes || []).forEach((n) => notes.appendChild(el("p", "note", n)));
     const solo = el("p", "note"); solo.appendChild(el("b", null, "ひとりで遊ぶ：")); solo.appendChild(document.createTextNode(`推理できるのは${SOLO_MAX}回まで。${SOLO_MAX}回以内に当てられないと正解が公開されます。`)); notes.appendChild(solo);
-    const vsn = el("p", "note"); vsn.appendChild(el("b", null, "対戦モード：")); vsn.appendChild(document.createTextNode(`ホストがルームを作ってコードを友達に伝えます。【ランダムモード】全員同じ正解${ITEM}を順番に1手ずつ推理し、先に当てた人の勝ち。【お題モード】ホストが選んだ${ITEM}を回答者が順番に推理。当てた人の勝ち、規定ターン以内に誰も当てられなければ出題者の勝ち。【質問モード】ホストが選んだ${ITEM}について、回答者が自由に質問し、出題者は「はい／部分的にはい／わからない／部分的にいいえ／いいえ」で答えます。質問回数と回答（${ITEM}名を答える）回数は開始時に決めた回数まで。当てた人の勝ち、回答回数を使い切ったら出題者の勝ち。各手番には制限時間があります。`)); notes.appendChild(vsn);
+    const vsn = el("p", "note"); vsn.appendChild(el("b", null, "対戦モード："));
+    const vsTxt = [`ホストがルームを作ってコードを友達に伝えます。`];
+    if (MODES_ON.includes("random")) vsTxt.push(`【ランダムモード】全員同じ正解${ITEM}を順番に1手ずつ推理し、先に当てた人の勝ち。`);
+    if (MODES_ON.includes("topic")) vsTxt.push(`【お題モード】ホストが選んだ${ITEM}を回答者が順番に推理。当てた人の勝ち、規定ターン以内に誰も当てられなければ出題者の勝ち。`);
+    if (MODES_ON.includes("qa")) vsTxt.push(`【質問モード】ホストが選んだ${ITEM}について、回答者が自由に質問し、出題者は「はい／部分的にはい／わからない／部分的にいいえ／いいえ」で答えます。質問回数と回答（${ITEM}名を答える）回数は開始時に決めた回数まで。当てた人の勝ち、回答回数を使い切ったら出題者の勝ち。`);
+    vsTxt.push(`各手番には制限時間があります。`);
+    vsn.appendChild(document.createTextNode(vsTxt.join(""))); notes.appendChild(vsn);
     // フッター
     const foot = $("foot"); foot.innerHTML = "";
     foot.appendChild(document.createTextNode(CFG.credit || ""));
@@ -470,6 +476,27 @@ window.GAME_START = (D) => {
     vs.name = n; try { localStorage.setItem(NICK_KEY, n); } catch {}
     return n;
   }
+  // ---- 使える対戦の種類（config.js の modes で絞れる。未指定なら3つとも使える）
+  const ALL_MODES = ["random", "topic", "qa"];
+  const MODES_ON = ALL_MODES.filter((m) => !Array.isArray(CFG.modes) || CFG.modes.includes(m));
+  function applyModeChoices() {
+    if (MODES_ON.length === ALL_MODES.length) return;
+    // ラジオ（ルームを作成・ランダム対戦）
+    ["vsmode", "matchmode"].forEach((nm) => {
+      const rs = [...document.querySelectorAll(`input[name="${nm}"]`)];
+      rs.forEach((r) => { if (!MODES_ON.includes(r.value)) { const lb = r.closest("label"); if (lb) lb.remove(); } });
+      const left = [...document.querySelectorAll(`input[name="${nm}"]`)];
+      if (left.length && !left.some((r) => r.checked)) left[0].checked = true;
+      const seg = left[0] && left[0].closest(".seg");
+      if (seg && left.length < 3) seg.classList.remove("seg3");
+    });
+    // セレクト（ルーム一覧のしぼりこみ・ロビーでの設定変更）
+    ["room-filter", "room-mode"].forEach((id) => {
+      const sel = $(id); if (!sel) return;
+      [...sel.options].forEach((o) => { if (o.value !== "all" && !MODES_ON.includes(o.value)) o.remove(); });
+    });
+  }
+
   function peerAvailable() { return typeof window.Peer === "function"; }
   function lobbyStatus(msg) { $("lobby-status").textContent = msg || ""; }
 
@@ -1459,6 +1486,7 @@ window.GAME_START = (D) => {
   window.addEventListener("beforeunload", () => { try { vs.peer && vs.peer.destroy(); } catch {} });
 
   // ------------------------------------------------------------------ init
+  applyModeChoices();
   applyConfigText();
   buildSettingsUI();
   try { $("room-listed").checked = localStorage.getItem(CFG.id + ".listed") !== "0"; } catch {}

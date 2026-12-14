@@ -37,6 +37,8 @@ window.GAME_CONFIG = {
   },
 
   // --- ルール ---
+  // 使える対戦の種類（"random" / "topic" / "qa"）。ここに書いたものだけ画面に出る
+  modes: ["random", "qa"],
   randomMatch: true,         // ロビーに「ランダム対戦」（コード不要の自動マッチ）を出す
   soloMax: 10,               // ひとりで遊ぶの回数制限
   maxPlayers: 4,             // 対戦の最大人数
