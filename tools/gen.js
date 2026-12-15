@@ -27,13 +27,17 @@ const BRAND={
   'オッケー.':'オッケー',
   'サンセイアールアンドディ':'サンセイR&D',
 };
+const SMASLO_PREFIX=/^\u30B9\u30DE\u30B9\u30ED[\s\u3000]*/;
 const years=["2022","2023","2024","2025","2026"];
 const f1=(n)=>n==null?null:n.toFixed(1);
 const out=chars.map(c=>{
   const key=norm(c.n);
   const k=c.k||kmap.get(key)||''; if(!k) console.error('NO KANA',c.n);
   const a=amap.get(key)||''; if(a) used.add(key);
-  return { n:c.n, k, a, i:c.i, mk:BRAND[c.mk]||c.mk, mk0:c.mk, ty:TYPE_OVERRIDE[c.n]||c.ty,
+  // 機種名の先頭の「スマスロ」は外す（検索では元の名前でも引けるよう別名に足す）
+  const n2 = c.n.replace(SMASLO_PREFIX, '');
+  const a2 = n2 === c.n ? a : (a ? a + ' ' : '') + c.n;
+  return { n:n2, k, a:a2, i:c.i, mk:BRAND[c.mk]||c.mk, mk0:c.mk, ty:TYPE_OVERRIDE[c.n]||c.ty,
     yi: years.indexOf(String(c.y)), d:c.d,
     j1: c.j1==null?null:f1(c.j1)+'枚/G', j1n:c.j1,
     j2: c.j2==null?null:f1(c.j2)+'枚/G', j2n:c.j2,
