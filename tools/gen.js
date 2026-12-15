@@ -27,15 +27,18 @@ const BRAND={
   'オッケー.':'オッケー',
   'サンセイアールアンドディ':'サンセイR&D',
 };
-const SMASLO_PREFIX=/^\u30B9\u30DE\u30B9\u30ED[\s\u3000]*/;
+// 機種名の先頭に付く種別の表記（スマスロ / L / Lパチスロ / スロット など）を外す。
+// 重なっている場合（例「L パチスロ喰霊-零-Re」）は無くなるまで繰り返す。
+const NAME_PREFIX=/^(?:\u30B9\u30DE\u30B9\u30ED|\u30B9\u30DE\u30FC\u30C8\u6C96\u30B9\u30ED|\uFF2C\u30D1\u30C1\u30B9\u30ED|L\u30D1\u30C1\u30B9\u30ED|A-SLOT\+|\uFF2C\uFF22|LB|\u30D1\u30C1\u30B9\u30ED|\u30B9\u30ED\u30C3\u30C8|\uFF2C|L)[\s\u3000]*/;
+const stripPrefix=(n)=>{let s=n,prev;do{prev=s;s=s.replace(NAME_PREFIX,'').trim();}while(s!==prev&&s);return s||n;};
 const years=["2022","2023","2024","2025","2026"];
 const f1=(n)=>n==null?null:n.toFixed(1);
 const out=chars.map(c=>{
   const key=norm(c.n);
   const k=c.k||kmap.get(key)||''; if(!k) console.error('NO KANA',c.n);
   const a=amap.get(key)||''; if(a) used.add(key);
-  // 機種名の先頭の「スマスロ」は外す（検索では元の名前でも引けるよう別名に足す）
-  const n2 = c.n.replace(SMASLO_PREFIX, '');
+  // 機種名の先頭の種別表記は外す（検索では元の名前でも引けるよう別名に足す）
+  const n2 = stripPrefix(c.n);
   const a2 = n2 === c.n ? a : (a ? a + ' ' : '') + c.n;
   return { n:n2, k, a:a2, i:c.i, mk:BRAND[c.mk]||c.mk, mk0:c.mk, ty:TYPE_OVERRIDE[c.n]||c.ty,
     yi: years.indexOf(String(c.y)), d:c.d,
